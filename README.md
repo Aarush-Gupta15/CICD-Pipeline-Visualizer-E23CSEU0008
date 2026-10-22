@@ -463,9 +463,9 @@ The final system is intended to make pipeline execution easier to understand and
 
 ## 12. Project Status
 
-**Current Status: CI Pipeline and Docker Builds**
+**Current Status: Interactive demo, Django API, and CI pipeline**
 
-GitHub Actions now runs a frontend build, Django API tests, dependency and Trivy security scans, and backend/frontend Docker image builds on pushes and pull requests to `main`. The dashboard is connected to the Django REST API using local demo data. Reading live workflow runs from GitHub Actions and deployment are later milestones.
+The React dashboard is connected to the Django REST API and seeded demo data. It supports workflow and branch selection, date-range filtering, run history, pipeline stage status, and detailed run inspection. GitHub Actions runs the production frontend build, Django API tests, dependency and Trivy security scans, and backend/frontend Docker image builds on pushes and pull requests to `main`. Reading live workflow runs from GitHub Actions and deployment are later milestones.
 
 ---
 
@@ -519,8 +519,8 @@ python manage.py runserver 127.0.0.1:8000
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` if the API is hosted separately. API routes and response details are documented in [docs/API.md](docs/API.md). The seeded data is for local UI development; GitHub Actions synchronization remains a later integration step. The CI workflow runs frontend build, Django API tests, dependency and Trivy security scans, then builds both Docker images without pushing them.
+Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` if the API is hosted separately. API routes and filters are documented in [docs/API.md](docs/API.md). The seeded data is for local UI development; GitHub Actions synchronization remains a later integration step. The CI workflow runs frontend build, Django API tests, dependency and Trivy security scans, then builds both Docker images without pushing them.

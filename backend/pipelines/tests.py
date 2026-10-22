@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -51,3 +53,29 @@ class PipelineApiTests(TestCase):
         detail = self.client.get(f"/api/runs/{self.failed_run.pk}/")
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.data["stages"][0]["status"], "failure")
+
+    def test_dashboard_filters_branch_and_limits_history(self):
+        for number in (13, 14):
+            PipelineRun.objects.create(
+                workflow=self.workflow, run_number=number, branch="release",
+                status="success", duration_seconds=45, created_at=timezone.now(),
+            )
+
+        response = self.client.get("/api/dashboard/?branch=release&days=all&limit=1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["metrics"]["total_runs"], 2)
+        self.assertEqual(response.data["latest_run"]["run_number"], 14)
+        self.assertEqual(len(response.data["recent_runs"]), 1)
+        self.assertEqual(response.data["recent_runs"][0]["run_number"], 14)
+
+    def test_dashboard_date_range_excludes_old_runs(self):
+        PipelineRun.objects.create(
+            workflow=self.workflow, run_number=10, branch="main", status="success",
+            duration_seconds=45, created_at=timezone.now() - timedelta(days=8),
+        )
+
+        response = self.client.get("/api/dashboard/?days=7")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["metrics"]["total_runs"], 2)

@@ -1,4 +1,6 @@
-from django.db.models import Avg, Count, Q
+from datetime import timedelta
+
+from django.db.models import Avg
 from django.utils import timezone
 from rest_framework import generics
 from rest_framework.decorators import api_view, permission_classes
@@ -66,6 +68,12 @@ def dashboard(request):
         return Response({"repository": None, "workflow": None, "metrics": {"total_runs": 0, "success_rate": 0, "average_duration_seconds": 0, "failed_runs": 0}, "latest_run": None, "recent_runs": [], "execution_trend": []})
 
     runs = run_queryset().filter(workflow=workflow)
+    branch = request.query_params.get("branch")
+    if branch and branch != "all":
+        runs = runs.filter(branch=branch)
+    days = request.query_params.get("days", "7")
+    if days in {"7", "30"}:
+        runs = runs.filter(created_at__gte=timezone.now() - timedelta(days=int(days)))
     completed = runs.filter(status__in=[PipelineRun.Status.SUCCESS, PipelineRun.Status.FAILURE, PipelineRun.Status.CANCELLED])
     aggregate = completed.aggregate(average=Avg("duration_seconds"))
     completed_count = completed.count()
@@ -77,7 +85,11 @@ def dashboard(request):
         "failed_runs": runs.filter(status=PipelineRun.Status.FAILURE).count(),
     }
     latest = runs.first()
-    recent = list(runs[:10])
+    try:
+        limit = max(1, min(int(request.query_params.get("limit", 10)), 100))
+    except (TypeError, ValueError):
+        limit = 10
+    recent = list(runs[:limit])
     return Response({
         "repository": RepositorySerializer(workflow.repository).data,
         "workflow": WorkflowSerializer(workflow).data,

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-for tool in minikube kubectl terraform; do
+for tool in docker minikube kubectl terraform; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "Missing '$tool'. On a Mac: brew install $tool" >&2
     exit 1
@@ -19,8 +19,12 @@ fi
 # Tag images with the commit so every deploy after a code change rolls out new pods.
 tag="$(git rev-parse --short HEAD 2>/dev/null || date +%s)"
 echo "==> Building images inside minikube (tag $tag)"
-minikube image build -t "pulse-api:$tag" -f docker/backend.Dockerfile .
-minikube image build -t "pulse-web:$tag" -f docker/frontend.Dockerfile .
+# Point the docker CLI at minikube's Docker so the images land where the cluster can use them.
+# (More reliable than `minikube image build`, which misread backend.Dockerfile on macOS.)
+eval "$(minikube docker-env)"
+docker build -t "pulse-api:$tag" -f docker/backend.Dockerfile .
+docker build -t "pulse-web:$tag" -f docker/frontend.Dockerfile .
+eval "$(minikube docker-env --unset)"
 
 echo "==> Applying Terraform"
 cd infra/terraform

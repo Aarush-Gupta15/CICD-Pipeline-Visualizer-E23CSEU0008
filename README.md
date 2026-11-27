@@ -471,12 +471,13 @@ Implemented:
 - **Pipeline view:** each GitHub job is a stage with its status, duration, runner, and steps. Failed jobs show the failed step and GitHub's failure annotations. With a `GITHUB_TOKEN`, the run details also show the part of the job log around the first error.
 - **Dashboard:** repository and workflow switching, branch and date filters, run history, success rate, average duration, and an execution-time chart.
 - **Sync:** "Sync from GitHub" refreshes the data on demand. Unchanged completed runs are not downloaded again, so re-syncing uses few API requests.
+- **Auto-refresh:** while a run is queued or running, the dashboard re-checks GitHub every 15 seconds with a token (every 2 minutes without one, pausing when the quota is low) until it finishes.
 - **Honest labelling:** imported repositories are marked "Live · GitHub Actions" and show when they were last synced. `seed_demo` data belongs to a fictional repository and is marked "Sample data".
 - **CI:** GitHub Actions builds the frontend, runs the Django tests (GitHub calls are mocked), runs npm audit, pip-audit and Trivy, and builds both Docker images on pushes and pull requests to `main`.
 
 Not implemented yet:
 
-- Data updates only when someone presses "Sync from GitHub" or runs `sync_github`. There are no GitHub webhooks or scheduled syncs.
+- Auto-refresh only runs while the dashboard is open and a run is in progress. There are no GitHub webhooks or background scheduled syncs.
 - Docker images are built in CI but not pushed to a registry, and the app is not deployed anywhere.
 - Terraform / cloud infrastructure, and PostgreSQL (the API uses SQLite).
 - The API has no user accounts. Anyone who can reach it can import repositories, so do not expose it publicly as-is.

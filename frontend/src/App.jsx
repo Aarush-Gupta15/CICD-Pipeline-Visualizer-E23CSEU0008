@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const statusLabel = { success: 'Passed', failure: 'Failed', running: 'Running', queued: 'Queued', cancelled: 'Cancelled', skipped: 'Skipped' };
@@ -8,6 +8,10 @@ const tableStatusClass = { success: 'table-passed', failure: 'table-failed', run
 const rangeLabel = { '7': 'Last 7 days', '30': 'Last 30 days', all: 'All time' };
 const triggerNames = { push: 'Push', pull_request: 'Pull request', manual: 'Manual', schedule: 'Schedule' };
 const REPO_STORAGE_KEY = 'pulse.repositoryId';
+// Auto-refresh while a run is in progress. Each refresh costs about 2 GitHub requests, so
+// without a token (60 requests/hour) it refreshes far less often and pauses when quota is low.
+const AUTO_REFRESH_MS = { token: 15000, noToken: 120000 };
+const MIN_QUOTA_FOR_AUTO_REFRESH = 15;
 const EXAMPLES = ['Aarush-Gupta15/CICD-Pipeline-Visualizer-E23CSEU0008', 'vitejs/vite', 'django/django'];
 
 const formatDuration = (seconds = 0) => {
@@ -109,6 +113,9 @@ function App() {
   const [notice, setNotice] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const quietReload = useRef(false);
+
   const reload = useCallback(() => setDataVersion((value) => value + 1), []);
 
   // Repositories and GitHub quota.
@@ -164,7 +171,8 @@ function App() {
     if (workflowId) params.set('workflow_id', workflowId);
     if (branch !== 'all') params.set('branch', branch);
     (async () => {
-      setLoading(true);
+      if (!quietReload.current) setLoading(true);
+      quietReload.current = false;
       try {
         const payload = await api(`/api/dashboard/?${params}`, { signal: controller.signal });
         setDashboard(payload);
@@ -254,6 +262,28 @@ function App() {
   const rate = githubStatus?.rate_limit;
 
   const resetRunCaches = () => { setRunDetails({}); setStageLogs({}); };
+
+  const activeRun = isLive ? recentRuns.find((run) => ['queued', 'running'].includes(run.status)) : null;
+  const refreshEvery = githubStatus?.token_configured ? AUTO_REFRESH_MS.token : AUTO_REFRESH_MS.noToken;
+  const quotaLow = rate && rate.remaining < MIN_QUOTA_FOR_AUTO_REFRESH;
+  const autoRefreshing = Boolean(activeRun && autoRefresh && !quotaLow && !apiError);
+
+  useEffect(() => {
+    if (!autoRefreshing || busy || !repository) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        await api(`/api/repositories/${repository.id}/sync/?quick=1`, { method: 'POST' });
+      } catch (error) {
+        setNotice({ kind: 'warning', title: 'Auto-refresh paused', text: describeError(error) });
+        setAutoRefresh(false);
+        return;
+      }
+      quietReload.current = true;
+      setRunDetails({});
+      reload();
+    }, refreshEvery);
+    return () => clearTimeout(timer);
+  }, [autoRefreshing, busy, repository?.id, refreshEvery, dataVersion]);
 
   const selectRepository = (id) => {
     setRepositoryId(String(id));
@@ -398,7 +428,7 @@ function App() {
           <label className="selector" id="workflow-select"><span className="selector-label">WORKFLOW</span><span className="selector-value"><span className="workflow-icon">ϟ</span><select aria-label="Select workflow" value={workflowId} onChange={changeWorkflow} disabled={!workflows.length}>{workflows.map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name}{workflow.run_count === 0 ? ' (no runs)' : ''}</option>)}</select></span><span className="chevron">⌄</span></label>
           <span className="selector-divider"></span>
           <label className="selector"><span className="selector-label">BRANCH</span><span className="selector-value"><span className="branch-icon">⑂</span><select aria-label="Filter by branch" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="all">All branches</option>{branches.map((name) => <option key={name} value={name}>{name}</option>)}</select></span><span className="chevron">⌄</span></label>
-          <div className="updated">{loading ? 'Loading…' : apiError ? 'API unavailable' : <><span className={`live-dot ${isSample ? 'warn-dot' : ''}`}></span> {syncedLabel}</>}</div>
+          <div className="updated">{loading ? 'Loading…' : apiError ? 'API unavailable' : <><span className={`live-dot ${isSample ? 'warn-dot' : ''}`}></span> {syncedLabel}{activeRun && <> · {autoRefreshing ? `auto-refresh every ${refreshEvery / 1000}s while #${activeRun.run_number} runs` : quotaLow ? 'auto-refresh paused (GitHub quota low)' : 'auto-refresh off'} <button className="auto-toggle" onClick={() => setAutoRefresh((value) => !value)} disabled={quotaLow}>{autoRefresh ? 'Pause' : 'Resume'}</button></>}</>}</div>
         </div>
 
         {noWorkflows && <div className="panel empty-panel"><strong>No GitHub Actions workflows found</strong><span>{repository?.full_name} has no workflow files under <code>.github/workflows</code>, or Actions is disabled for it.</span></div>}

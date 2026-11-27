@@ -15,6 +15,7 @@ The dashboard reads its data from Django REST Framework. All responses are JSON.
 | POST | `/api/repositories/import/` | Import or refresh any GitHub repository. Body: `{"repository": "owner/name"}`. A github.com URL also works. |
 | GET / DELETE | `/api/repositories/<id>/` | One repository. DELETE removes it and its stored runs from the dashboard; nothing changes on GitHub. |
 | POST | `/api/repositories/<id>/sync/` | Fetch the latest workflows and runs for an imported repository |
+| POST | `/api/repositories/<id>/sync/?quick=1` | Auto-refresh: only the newest runs (`GITHUB_QUICK_SYNC_RUNS`, default 20) and jobs of new or in-progress runs, about 2 GitHub requests |
 | GET | `/api/workflows/?repository_id=<id>` | Workflows that are active or have runs, most recently used first |
 | GET | `/api/dashboard/?repository_id=<id>&workflow_id=<id>&branch=main&days=7&limit=10` | Metrics, latest run with stages, recent runs, execution trend, branch list, and `data_source` |
 | GET | `/api/runs/?workflow_id=<id>&repository_id=<id>&status=failure` | Up to 100 runs; all filters are optional |
@@ -60,6 +61,7 @@ Metrics and the trend use the selected workflow, branch, and date range.
 | `GITHUB_TOKEN` | empty | Optional token. It raises the rate limit from 60 to 5,000 requests per hour and is required for private repositories and job logs. |
 | `GITHUB_SYNC_MAX_RUNS` | `100` | Most recent runs imported per sync |
 | `GITHUB_SYNC_JOB_RUNS` | `10` | Most recent runs whose jobs are loaded during a sync; older runs load when opened |
+| `GITHUB_QUICK_SYNC_RUNS` | `20` | Newest runs checked by the dashboard's auto-refresh |
 | `GITHUB_SYNC_MAX_ANNOTATIONS` | `5` | Failure-annotation requests allowed per sync |
 | `GITHUB_SYNC_THROTTLE` | `30/min` | Rate limit for the endpoints that call GitHub |
 | `GITHUB_API_URL` | `https://api.github.com` | API base URL (for GitHub Enterprise Server or a local mock) |

@@ -316,6 +316,21 @@ class GitHubEndpointTests(TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertEqual(limited.data["rate_limit_reset_at"], reset_at)
 
+    def test_quick_sync_checks_only_recent_runs_and_in_progress_jobs(self):
+        imported = self.api.post("/api/repositories/import/", {"repository": "octo-org/web-app"}, format="json")
+        repository_id = imported.data["repository"]["id"]
+        self.fake.get_repository = mock.Mock(side_effect=AssertionError("quick sync must not refetch the repository"))
+        self.fake.list_workflows = mock.Mock(side_effect=AssertionError("quick sync must not refetch workflows"))
+        self.fake.job_calls.clear()
+        self.fake.runs.insert(0, run_payload(504, 4, status="in_progress", conclusion=None, minutes_ago=1))
+        self.fake.jobs[504] = [job_payload(7006, "Build", status="in_progress", conclusion=None)]
+
+        response = self.api.post(f"/api/repositories/{repository_id}/sync/?quick=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["runs"], 4)
+        self.assertEqual(self.fake.job_calls, [504])
+        self.assertEqual(PipelineRun.objects.get(github_id=504).status, "running")
+
     def test_sample_repositories_cannot_be_synced(self):
         sample = Repository.objects.create(owner="sample-org", name="demo", full_name="sample-org/demo")
         response = self.api.post(f"/api/repositories/{sample.pk}/sync/")

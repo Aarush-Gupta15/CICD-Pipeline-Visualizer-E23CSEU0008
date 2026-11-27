@@ -83,4 +83,5 @@ GITHUB_API_URL = os.environ.get("GITHUB_API_URL", "https://api.github.com")
 GITHUB_TIMEOUT_SECONDS = int(os.environ.get("GITHUB_TIMEOUT_SECONDS", "15"))
 GITHUB_SYNC_MAX_RUNS = int(os.environ.get("GITHUB_SYNC_MAX_RUNS", "100"))  # most recent runs to import
 GITHUB_SYNC_JOB_RUNS = int(os.environ.get("GITHUB_SYNC_JOB_RUNS", "10"))  # runs whose jobs load during sync
+GITHUB_QUICK_SYNC_RUNS = int(os.environ.get("GITHUB_QUICK_SYNC_RUNS", "20"))  # runs checked by auto-refresh
 GITHUB_SYNC_MAX_ANNOTATIONS = int(os.environ.get("GITHUB_SYNC_MAX_ANNOTATIONS", "5"))

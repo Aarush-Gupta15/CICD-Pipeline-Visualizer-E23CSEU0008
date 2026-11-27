@@ -16,8 +16,8 @@ from .github import GitHubClient, GitHubError
 from .models import PipelineRun, PipelineStage, Repository
 from .serializers import PipelineRunSerializer, RepositorySerializer, WorkflowSerializer
 from .sync import (
-    InvalidRepository, ensure_run_jobs, log_excerpt, parse_repository, ranked_workflows,
-    sync_repository, workflows_with_stats,
+    InvalidRepository, ensure_run_jobs, log_excerpt, parse_repository, quick_sync_repository,
+    ranked_workflows, sync_repository, workflows_with_stats,
 )
 
 
@@ -93,9 +93,9 @@ class RepositoryDetail(generics.RetrieveDestroyAPIView):
         return repository_queryset()
 
 
-def _sync_response(owner, name):
+def _sync_response(owner, name, repository=None):
     try:
-        result = sync_repository(owner, name)
+        result = quick_sync_repository(repository) if repository else sync_repository(owner, name)
     except GitHubError as error:
         return github_error_response(error)
     except IntegrityError:
@@ -134,7 +134,9 @@ def sync_repository_view(request, pk):
             {"detail": "This repository contains sample data, so there is nothing to sync. Import a GitHub repository to see live runs."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    return _sync_response(repository.owner, repository.name)
+    # ?quick=1 is the dashboard's auto-refresh: newest runs only, about 2 GitHub requests.
+    quick = request.query_params.get("quick") in {"1", "true"}
+    return _sync_response(repository.owner, repository.name, repository if quick else None)
 
 
 class WorkflowList(generics.ListAPIView):

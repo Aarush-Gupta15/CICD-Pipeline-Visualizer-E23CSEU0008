@@ -176,19 +176,46 @@ def sync_repository(owner, name, client=None):
         workflows = {}
         for item in workflows_data:
             workflows[item["id"]] = _upsert_workflow(repository, item)
-        runs_needing_jobs = []
-        for item in runs_data:
-            workflow = workflows.get(item.get("workflow_id"))
-            if workflow is None:
-                workflow = _workflow_from_run(repository, item)
-                workflows[item.get("workflow_id")] = workflow
-            run, needs_jobs = _upsert_run(workflow, item, now)
-            if needs_jobs:
-                runs_needing_jobs.append(run)
+        runs_needing_jobs = _store_runs(repository, workflows, runs_data, now)
 
     result = SyncResult(repository=repository, created=created, workflows=len(workflows), runs=len(runs_data))
+    return _finish_sync(result, client, _job_sync_targets(repository, runs_data, runs_needing_jobs))
+
+
+def quick_sync_repository(repository, client=None):
+    """Cheap refresh for auto-refresh: only the newest runs (one request) plus the jobs of
+    runs that are new, changed or still in progress. Repository and workflow details are
+    left as they were at the last full sync."""
+    client = client or GitHubClient()
+    runs_data = client.list_runs(repository.owner, repository.name, settings.GITHUB_QUICK_SYNC_RUNS)
+    now = timezone.now()
+    with transaction.atomic():
+        workflows = {workflow.github_id: workflow for workflow in repository.workflows.exclude(github_id=None)}
+        runs_needing_jobs = _store_runs(repository, workflows, runs_data, now)
+    result = SyncResult(repository=repository, created=False, workflows=len(workflows), runs=len(runs_data))
+    # Runs still in progress first: those are what someone watching the dashboard waits for.
+    targets = sorted(runs_needing_jobs, key=lambda run: run.status not in ("queued", "running"))
+    return _finish_sync(result, client, targets[: settings.GITHUB_SYNC_JOB_RUNS])
+
+
+def _store_runs(repository, workflows, runs_data, now):
+    """Upsert runs and return the ones whose jobs need (re)loading."""
+    runs_needing_jobs = []
+    for item in runs_data:
+        workflow = workflows.get(item.get("workflow_id"))
+        if workflow is None:
+            workflow = _workflow_from_run(repository, item)
+            workflows[item.get("workflow_id")] = workflow
+        run, needs_jobs = _upsert_run(workflow, item, now)
+        if needs_jobs:
+            runs_needing_jobs.append(run)
+    return runs_needing_jobs
+
+
+def _finish_sync(result, client, job_targets):
+    repository = result.repository
     budget = AnnotationBudget(settings.GITHUB_SYNC_MAX_ANNOTATIONS)
-    for run in _job_sync_targets(repository, runs_data, runs_needing_jobs):
+    for run in job_targets:
         try:
             sync_run_jobs(run, client, budget)
             result.runs_with_jobs += 1

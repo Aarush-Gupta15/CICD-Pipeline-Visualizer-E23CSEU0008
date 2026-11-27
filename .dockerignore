@@ -7,4 +7,5 @@
 **/*.py[cod]
 backend/db.sqlite3
 .env
+**/.env
 .DS_Store

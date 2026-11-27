@@ -463,9 +463,23 @@ The final system is intended to make pipeline execution easier to understand and
 
 ## 12. Project Status
 
-**Current Status: Interactive demo, Django API, and CI pipeline**
+**Current Status: Live GitHub Actions visualizer with CI pipeline**
 
-The React dashboard is connected to the Django REST API and seeded demo data. It supports workflow and branch selection, date-range filtering, run history, pipeline stage status, and detailed run inspection. GitHub Actions runs the production frontend build, Django API tests, dependency and Trivy security scans, and backend/frontend Docker image builds on pushes and pull requests to `main`. Reading live workflow runs from GitHub Actions and deployment are later milestones.
+Implemented:
+
+- **Any GitHub repository:** enter `owner/name` or a github.com URL in the dashboard (or run `python manage.py sync_github owner/name`). The Django API imports the repository's workflows, its 100 most recent workflow runs, and the jobs and steps of the 10 most recent runs from the GitHub REST API. Older runs load their jobs the first time you open them.
+- **Pipeline view:** each GitHub job is a stage with its status, duration, runner, and steps. Failed jobs show the failed step and GitHub's failure annotations. With a `GITHUB_TOKEN`, the run details also show the part of the job log around the first error.
+- **Dashboard:** repository and workflow switching, branch and date filters, run history, success rate, average duration, and an execution-time chart.
+- **Sync:** "Sync from GitHub" refreshes the data on demand. Unchanged completed runs are not downloaded again, so re-syncing uses few API requests.
+- **Honest labelling:** imported repositories are marked "Live · GitHub Actions" and show when they were last synced. `seed_demo` data belongs to a fictional repository and is marked "Sample data".
+- **CI:** GitHub Actions builds the frontend, runs the Django tests (GitHub calls are mocked), runs npm audit, pip-audit and Trivy, and builds both Docker images on pushes and pull requests to `main`.
+
+Not implemented yet:
+
+- Data updates only when someone presses "Sync from GitHub" or runs `sync_github`. There are no GitHub webhooks or scheduled syncs.
+- Docker images are built in CI but not pushed to a registry, and the app is not deployed anywhere.
+- Terraform / cloud infrastructure, and PostgreSQL (the API uses SQLite).
+- The API has no user accounts. Anyone who can reach it can import repositories, so do not expose it publicly as-is.
 
 ---
 
@@ -505,7 +519,7 @@ https://github.com/Aarush-Gupta15/CICD-Pipeline-Visualizer-E23CSEU0008
 
 ## Local Development
 
-The frontend dashboard reads pipeline data from the Django REST API. Start each service in a separate terminal:
+The frontend dashboard reads pipeline data from the Django REST API, which reads GitHub Actions data from the GitHub REST API. Start each service in a separate terminal:
 
 ```bash
 cd backend
@@ -513,7 +527,6 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_demo
 python manage.py runserver 127.0.0.1:8000
 ```
 
@@ -523,4 +536,21 @@ npm ci
 npm run dev
 ```
 
-Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` if the API is hosted separately. API routes and filters are documented in [docs/API.md](docs/API.md). The seeded data is for local UI development; GitHub Actions synchronization remains a later integration step. The CI workflow runs frontend build, Django API tests, dependency and Trivy security scans, then builds both Docker images without pushing them.
+Open the dashboard and import any repository, for example `Aarush-Gupta15/CICD-Pipeline-Visualizer-E23CSEU0008` or `vitejs/vite`. You can also import from the terminal:
+
+```bash
+python manage.py sync_github vitejs/vite      # import or refresh one repository
+python manage.py sync_github --all            # refresh everything imported so far
+python manage.py seed_demo                    # optional: offline sample data (clearly labelled)
+```
+
+### GitHub token (recommended)
+
+Public repositories work without a token, but GitHub then allows only **60 API requests per hour per IP address** (a first import uses roughly 15). With a token the limit is 5,000 per hour. A token is required for private repositories and for job log excerpts.
+
+1. Create a fine-grained personal access token at <https://github.com/settings/personal-access-tokens> with **Actions: Read-only** and **Metadata: Read-only** (for public repositories only, "Public repositories (read-only)" access is enough).
+2. Copy `backend/.env.example` to `backend/.env` and set `GITHUB_TOKEN=...`. Alternatively, export `GITHUB_TOKEN` in the shell before starting Django.
+
+`backend/.env` is git-ignored and excluded from Docker builds. The token stays on the server and is never sent to the browser.
+
+Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` if the API is hosted separately. API routes, filters and sync settings are documented in [docs/API.md](docs/API.md). The CI workflow runs the frontend build, Django API tests, dependency and Trivy security scans, then builds both Docker images without pushing them.

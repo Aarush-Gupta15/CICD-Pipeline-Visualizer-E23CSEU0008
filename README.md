@@ -473,12 +473,12 @@ Implemented:
 - **Sync:** "Sync from GitHub" refreshes the data on demand. Unchanged completed runs are not downloaded again, so re-syncing uses few API requests.
 - **Auto-refresh:** while a run is queued or running, the dashboard re-checks GitHub every 15 seconds with a token (every 2 minutes without one, pausing when the quota is low) until it finishes.
 - **Honest labelling:** imported repositories are marked "Live · GitHub Actions" and show when they were last synced. `seed_demo` data belongs to a fictional repository and is marked "Sample data".
-- **CI:** GitHub Actions builds the frontend, runs the Django tests (GitHub calls are mocked), runs npm audit, pip-audit and Trivy, and builds both Docker images on pushes and pull requests to `main`.
+- **CI:** GitHub Actions builds the frontend, runs the Django tests (GitHub calls are mocked), runs npm audit, pip-audit and Trivy, and builds both Docker images on pushes and pull requests to `main`. Pushes to `main` also publish both images to GitHub Container Registry.
 
 Not implemented yet:
 
 - Auto-refresh only runs while the dashboard is open and a run is in progress. There are no GitHub webhooks or background scheduled syncs.
-- Docker images are built in CI but not pushed to a registry, and the app is not deployed anywhere.
+- The app is not deployed anywhere yet (images are published, but nothing runs them in the cloud).
 - Terraform / cloud infrastructure, and PostgreSQL (the API uses SQLite).
 - The API has no user accounts. Anyone who can reach it can import repositories, so do not expose it publicly as-is.
 
@@ -554,4 +554,4 @@ Public repositories work without a token, but GitHub then allows only **60 API r
 
 `backend/.env` is git-ignored and excluded from Docker builds. The token stays on the server and is never sent to the browser.
 
-Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` if the API is hosted separately. API routes, filters and sync settings are documented in [docs/API.md](docs/API.md). The CI workflow runs the frontend build, Django API tests, dependency and Trivy security scans, then builds both Docker images without pushing them.
+Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` if the API is hosted separately. API routes, filters and sync settings are documented in [docs/API.md](docs/API.md). The CI workflow runs the frontend build, Django API tests, dependency and Trivy security scans, then builds both Docker images. On pushes to `main` it also publishes them to GitHub Container Registry (`ghcr.io/aarush-gupta15/cicd-pipeline-visualizer-api` and `-web`, tagged `latest` and `sha-<commit>`).
